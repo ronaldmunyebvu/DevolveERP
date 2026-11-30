@@ -1,6 +1,7 @@
 import { createRepository } from './repo.js'
 import { OPERATIONS, groupOf, methodOf } from '../../src/db/operations.js'
 import { query, one, withTransaction } from './db.js'
+import { readAccess } from './access.js'
 import { recordActivity } from './activity.js'
 import { mail } from './mailer.js'
 import { currentSession } from './auth.js'
@@ -43,6 +44,8 @@ export default async function handler(event) {
   try {
     const session = await currentSession(parseCookies(event)[SESSION_COOKIE])
     if (!session) return fail('Sign in to continue.', 401)
+    const access = await readAccess()
+    if (access?.locked) return fail(access.message, 403, {}, { access })
     if (spec.auth === 'admin' && session.role !== 'admin') {
       return fail('You do not have permission to do that.', 403)
     }

@@ -2,6 +2,7 @@
  * Single serverless entry point. Vercel routes every `/api/*` request here.
  */
 import { warmPool } from './_lib/db.js'
+import { ensureSchema } from './_lib/access.js'
 import authHandler from './_lib/handler-auth.js'
 import dataHandler from './_lib/handler-data.js'
 import healthHandler from './_lib/handler-health.js'
@@ -13,6 +14,7 @@ function warmOnce() {
   if (warmed) return
   warmed = true
   warmPool().catch(() => {})
+  ensureSchema().catch(() => {})
 }
 
 const ROUTES = new Map([

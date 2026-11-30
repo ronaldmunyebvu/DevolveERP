@@ -1,10 +1,11 @@
 const ENDPOINT = '/api/auth'
 
 export class AuthApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, payload = null) {
     super(message)
     this.name = 'AuthApiError'
     this.status = status
+    this.payload = payload
   }
 }
 
@@ -29,40 +30,40 @@ async function call(action, payload = {}) {
   }
 
   if (!response.ok) {
-    throw new AuthApiError(result?.error || 'The request could not be completed.', response.status)
+    throw new AuthApiError(
+      result?.error || 'The request could not be completed.',
+      response.status,
+      result?.access ? result : null,
+    )
   }
   return result
 }
 
-export async function restore() {
-  const result = await call('session')
-  return result?.account ?? null
+export function restore() {
+  return call('session')
 }
 
-export async function signIn(email, password, role) {
-  const result = await call('signIn', { email, password, role })
-  return result?.account ?? null
+export function signIn(email, password, role) {
+  return call('signIn', { email, password, role })
 }
 
-export async function requestSetup(email, role) {
+export function requestSetup(email, role) {
   return call('requestSetup', { email, role })
 }
 
-export async function completeSetup({ email, code, password, confirmPassword }) {
-  const result = await call('completeSetup', { email, code, password, confirmPassword })
-  return result?.account ?? null
+export function completeSetup({ email, code, password, confirmPassword }) {
+  return call('completeSetup', { email, code, password, confirmPassword })
 }
 
-export async function requestPasswordReset(email, role) {
+export function requestPasswordReset(email, role) {
   return call('requestPasswordReset', { email, role })
 }
 
-export async function completePasswordReset({ email, code, password, confirmPassword }) {
-  const result = await call('completePasswordReset', { email, code, password, confirmPassword })
-  return result?.account ?? null
+export function completePasswordReset({ email, code, password, confirmPassword }) {
+  return call('completePasswordReset', { email, code, password, confirmPassword })
 }
 
-export async function changePassword({ currentPassword, password, confirmPassword }) {
+export function changePassword({ currentPassword, password, confirmPassword }) {
   return call('changePassword', { currentPassword, password, confirmPassword })
 }
 

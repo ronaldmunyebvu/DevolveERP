@@ -32,6 +32,9 @@ async function send(operation, args) {
   }
 
   if (!response.ok) {
+    if (payload?.access?.locked && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('devolve:access-locked', { detail: payload.access }))
+    }
     throw new ApiRequestError(
       payload?.error || 'The request could not be completed.',
       response.status,

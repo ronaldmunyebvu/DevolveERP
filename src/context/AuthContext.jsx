@@ -4,23 +4,39 @@ import { MODULE_KEYS } from '@/lib/permissions'
 
 const AuthContext = createContext(null)
 
+function applyLock(error, setAccess) {
+  if (error?.payload?.access) setAccess(error.payload.access)
+  throw error
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [company, setCompany] = useState(null)
+  const [access, setAccess] = useState(null)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState(null)
+
+  const adopt = useCallback((result) => {
+    const account = result?.account ?? null
+    setUser(account?.user ?? null)
+    setCompany(account?.company ?? null)
+    if (result?.access) setAccess(result.access)
+    setError(null)
+    return account?.user ?? null
+  }, [])
 
   useEffect(() => {
     let cancelled = false
     authApi
       .restore()
-      .then((account) => {
-        if (cancelled || !account) return
-        setUser(account.user)
-        setCompany(account.company)
+      .then((result) => {
+        if (!cancelled) adopt(result)
       })
       .catch((cause) => {
-        if (!cancelled) setError(cause.message)
+        if (!cancelled) {
+          setError(cause.message)
+          if (cause?.payload?.access) setAccess(cause.payload.access)
+        }
       })
       .finally(() => {
         if (!cancelled) setReady(true)
@@ -28,25 +44,35 @@ export function AuthProvider({ children }) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [adopt])
 
-  const adopt = useCallback((account) => {
-    if (!account) return null
-    setUser(account.user)
-    setCompany(account.company)
-    setError(null)
-    return account.user
+  useEffect(() => {
+    const locked = (event) => setAccess(event.detail)
+    window.addEventListener('devolve:access-locked', locked)
+    return () => window.removeEventListener('devolve:access-locked', locked)
   }, [])
 
   const signIn = useCallback(
-    async ({ email, password, role }) => adopt(await authApi.signIn(email, password, role)),
+    async (credentials) => {
+      try {
+        return adopt(await authApi.signIn(credentials.email, credentials.password, credentials.role))
+      } catch (cause) {
+        return applyLock(cause, setAccess)
+      }
+    },
     [adopt],
   )
 
   const requestSetup = useCallback((email, role) => authApi.requestSetup(email, role), [])
 
   const completeSetup = useCallback(
-    async (values) => adopt(await authApi.completeSetup(values)),
+    async (values) => {
+      try {
+        return adopt(await authApi.completeSetup(values))
+      } catch (cause) {
+        return applyLock(cause, setAccess)
+      }
+    },
     [adopt],
   )
 
@@ -56,7 +82,13 @@ export function AuthProvider({ children }) {
   )
 
   const completePasswordReset = useCallback(
-    async (values) => adopt(await authApi.completePasswordReset(values)),
+    async (values) => {
+      try {
+        return adopt(await authApi.completePasswordReset(values))
+      } catch (cause) {
+        return applyLock(cause, setAccess)
+      }
+    },
     [adopt],
   )
 
@@ -69,12 +101,13 @@ export function AuthProvider({ children }) {
   }, [])
 
   const refresh = useCallback(async () => {
-    const account = await authApi.restore()
-    if (account) {
-      setUser(account.user)
-      setCompany(account.company)
+    const result = await authApi.restore()
+    if (result?.account) {
+      setUser(result.account.user)
+      setCompany(result.account.company)
     }
-    return account
+    if (result?.access) setAccess(result.access)
+    return result
   }, [])
 
   const isAdmin = user?.role === 'admin'
@@ -91,6 +124,7 @@ export function AuthProvider({ children }) {
     () => ({
       user,
       company,
+      access,
       ready,
       error,
       isAuthenticated: Boolean(user),
@@ -111,6 +145,7 @@ export function AuthProvider({ children }) {
     [
       user,
       company,
+      access,
       ready,
       error,
       isAdmin,

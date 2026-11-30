@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { useAuth } from '@/context/AuthContext'
 import { AppShell } from '@/components/layout/AppShell'
+import LockScreen from '@/components/layout/LockScreen'
 import {
   NotFound,
   RedirectIfAuthenticated,
@@ -44,6 +46,8 @@ function ProtectedLayout() {
 }
 
 export default function App() {
+  const { access, refresh } = useAuth()
+  if (access?.locked) return <LockScreen access={access} onCheck={refresh} />
   return (
     <>
       <ScrollToTop />

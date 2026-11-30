@@ -402,3 +402,34 @@ CREATE TABLE IF NOT EXISTS activity_log (
 );
 CREATE INDEX IF NOT EXISTS activity_log_company_idx ON activity_log (company_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS activity_log_entity_idx ON activity_log (company_id, entity_type, created_at DESC);
+
+-- Superadmin-controlled access window. Shared with the devolvesuperadmin app.
+-- The ERP only reads this row; the superadmin console owns all writes.
+CREATE TABLE IF NOT EXISTS system_access (
+  scope text PRIMARY KEY DEFAULT 'global' CHECK (scope = 'global'),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'deactivated')),
+  started_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  approved_by text,
+  approved_at timestamptz,
+  deactivated_by text,
+  deactivated_at timestamptz,
+  notes text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS superadmin_actions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  action text NOT NULL,
+  actor text NOT NULL,
+  note text,
+  details jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS superadmin_actions_created_idx ON superadmin_actions (created_at DESC);
+
+INSERT INTO system_access (scope, status, started_at, expires_at, notes)
+SELECT 'global', 'active', TIMESTAMPTZ '2026-11-23T00:00:00Z', TIMESTAMPTZ '2026-12-23T00:00:00Z',
+       'Started 23 November 2026. One month of access before superadmin approval is required.'
+WHERE NOT EXISTS (SELECT 1 FROM system_access WHERE scope = 'global');

@@ -15,8 +15,8 @@ export function json(body, status = 200, headers = {}) {
   }
 }
 
-export function fail(message, status = 400) {
-  return json({ error: message }, status)
+export function fail(message, status = 400, headers = {}, extra = {}) {
+  return json({ error: message, ...extra }, status, headers)
 }
 
 export function readBody(event) {

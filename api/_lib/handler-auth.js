@@ -1,4 +1,5 @@
 import { one, query } from './db.js'
+import { readAccess } from './access.js'
 import {
   currentSession,
   generateCode,
@@ -20,9 +21,17 @@ import {
 } from './http.js'
 
 class ApiError extends Error {
-  constructor(message, statusCode = 400) {
+  constructor(message, statusCode = 400, payload = null) {
     super(message)
     this.statusCode = statusCode
+    this.payload = payload
+  }
+}
+
+async function ensureAccess() {
+  const access = await readAccess()
+  if (access?.locked) {
+    throw new ApiError(access.message, 403, { access })
   }
 }
 
@@ -97,12 +106,14 @@ async function sessionFrom(userId, companyId, role, event) {
 
 const ACTIONS = {
   async session(_payload, event) {
+    const access = await readAccess()
     const session = await currentSession(parseCookies(event)[SESSION_COOKIE])
-    if (!session) return { account: null }
-    return accountPayload(session)
+    if (!session) return { account: null, access }
+    return { ...accountPayload(session), access }
   },
 
   async signIn(payload, event) {
+    await ensureAccess()
     const email = String(payload.email || '').trim()
     const password = String(payload.password || '')
     const role = requestedRole(payload.role)
@@ -165,6 +176,7 @@ const ACTIONS = {
   },
 
   async completeSetup(payload, event) {
+    await ensureAccess()
     const email = String(payload.email || '').trim()
     const code = String(payload.code || '').trim()
     const password = String(payload.password || '')
@@ -196,6 +208,7 @@ const ACTIONS = {
   },
 
   async completePasswordReset(payload, event) {
+    await ensureAccess()
     return ACTIONS.completeSetup(payload, event)
   },
 
@@ -244,7 +257,7 @@ export default async function handler(event) {
     if (action === 'signOut') headers['set-cookie'] = clearSessionCookie(event)
     return json({ ...body, signedIn: Boolean(body.account) }, 200, headers)
   } catch (error) {
-    if (error instanceof ApiError) return fail(error.message, error.statusCode)
+    if (error instanceof ApiError) return fail(error.message, error.statusCode, {}, error.payload)
     console.error('[api/auth]', error)
     return fail('The request could not be completed.', 500)
   }
